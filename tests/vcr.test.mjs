@@ -50,3 +50,41 @@ test('records once, redacts auth headers, replays offline deterministically, and
     rmSync(file, { force: true });
   }
 });
+
+test('opt-in localhost passthrough bypasses cassettes without allowing external hosts', async () => {
+  const file = join(process.cwd(), '.tmp-localhost-cassette.json');
+  rmSync(file, { force: true });
+  const calls = [];
+  const stubFetch = async (input, init) => {
+    calls.push([input, init]);
+    return new Response('local');
+  };
+
+  try {
+    for (const mode of ['record', 'replay', 'auto']) {
+      await withCassette({ cassettePath: file, mode, baseFetch: stubFetch, passthroughLocalhost: true }, async () => {
+        const inputs = ['http://localhost:3000/path', new URL('http://127.0.0.1:4000/path'), new Request('http://[::1]:5000/path')];
+        for (const input of inputs) {
+          const init = { headers: { 'x-test': 'local' } };
+          const response = await globalThis.fetch(input, init);
+          assert.equal(await response.text(), 'local');
+          assert.deepEqual(calls.at(-1), [input, init]);
+        }
+      });
+      assert.equal(existsSync(file), false);
+    }
+
+    await withCassette({ cassettePath: file, mode: 'replay', baseFetch: stubFetch, passthroughLocalhost: true }, async () => {
+      for (const url of ['https://localhost.example.com', 'https://localhost@example.com', 'https://example.com/localhost']) {
+        await assert.rejects(() => globalThis.fetch(url), /no cassette match/);
+      }
+    });
+
+    await withCassette({ cassettePath: file, mode: 'replay', baseFetch: stubFetch }, async () => {
+      await assert.rejects(() => globalThis.fetch('http://localhost:3000'), /no cassette match/);
+    });
+    assert.equal(calls.length, 9);
+  } finally {
+    rmSync(file, { force: true });
+  }
+});
