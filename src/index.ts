@@ -9,6 +9,7 @@ export interface VcrOptions {
   readonly cassettePath: string;
   readonly mode?: VcrMode | undefined;
   readonly matchers?: readonly RequestMatcher[] | undefined;
+  readonly passthroughLocalhost?: boolean | undefined;
   readonly baseFetch?: typeof globalThis.fetch | undefined;
 }
 
@@ -17,6 +18,16 @@ export interface VcrSession {
   readonly cassette: CassetteFile;
   save(): void;
   restore(): void;
+}
+
+function isLocalhost(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:')
+      && ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
+  } catch {
+    return false;
+  }
 }
 
 function normalizeHeaders(headers?: HeadersInit): Record<string, string> {
@@ -52,6 +63,7 @@ export function createVcr(options: VcrOptions): VcrSession {
 
   const vcrFetch: typeof globalThis.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (options.passthroughLocalhost && isLocalhost(url)) return originalFetch(input, init);
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
     const rawHeaders = normalizeHeaders(init?.headers ?? (input instanceof Request ? input.headers : undefined));
     const bodyText = typeof init?.body === 'string' ? init.body : '';

@@ -29,6 +29,13 @@ await withCassette({ cassettePath: './fixtures/chat.json', mode: 'auto' }, async
 });
 ```
 
+### Local test servers
+
+Set `passthroughLocalhost: true` to let HTTP(S) requests to `localhost`,
+`127.0.0.1` or `[::1]` use the underlying fetch even in replay mode.
+These requests are never recorded or replayed; all other hosts retain normal
+cassette behavior. The option defaults to false.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to add a custom request matcher in `src/matchers/`.
