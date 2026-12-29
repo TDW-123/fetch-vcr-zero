@@ -3,9 +3,48 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { withCassette } from '../dist/index.mjs';
+import { bodyJsonSortMatcher, createDefaultMatchers, headerFilterMatcher, urlMethodMatcher, withCassette } from '../dist/index.mjs';
 
 const require = createRequire(import.meta.url);
+
+test('JSON normalization preserves array order, special keys and non-JSON bodies', () => {
+  const { normalizeBody } = bodyJsonSortMatcher;
+  assert.equal(normalizeBody('[{"z":0,"__proto__":1},false,null]'), '[{"__proto__":1,"z":0},false,null]');
+  for (const raw of ['', 'not JSON ', '{broken', '{"id":9007199254740993}', '{"n":1e400}']) {
+    assert.equal(normalizeBody(raw), raw);
+  }
+});
+
+test('the JSON matcher replays reordered nested objects without changing the request or the default matcher', async () => {
+  const file = join(process.cwd(), '.tmp-json-cassette.json');
+  rmSync(file, { force: true });
+  const original = '{"items":[{"z":1,"a":2},3],"q":"synthetic text"}';
+  const reordered = '{ "q": "synthetic text", "items": [ { "a": 2, "z": 1 }, 3 ] }';
+  const request = (body) => fetch('https://example.test/items', { method: 'POST', body });
+  let hits = 0;
+  const baseFetch = async (_, init) => {
+    hits++;
+    assert.equal(init.body, original);
+    return new Response('recorded');
+  };
+  const matchers = [urlMethodMatcher, headerFilterMatcher, bodyJsonSortMatcher];
+  const options = { cassettePath: file, matchers, baseFetch };
+  try {
+    await withCassette({ ...options, mode: 'record' }, () => request(original));
+    assert.ok(!readFileSync(file, 'utf8').includes('synthetic text'));
+    await withCassette({ ...options, mode: 'replay' }, async () => {
+      assert.equal(await (await request(reordered)).text(), 'recorded');
+      await assert.rejects(request('{"items":[3,{"a":2,"z":1}],"q":"synthetic text"}'), /no cassette match/);
+      await assert.rejects(request(original.replace('"z":1', '"z":4')), /no cassette match/);
+    });
+    await withCassette({ ...options, mode: 'replay', matchers: createDefaultMatchers() }, async () => {
+      await assert.rejects(request(reordered), /no cassette match/);
+    });
+    assert.equal(hits, 1);
+  } finally {
+    rmSync(file, { force: true });
+  }
+});
 
 test('records once, redacts auth headers, replays offline deterministically, and supports CJS', async () => {
   const file = join(process.cwd(), '.tmp-test-cassette.json');

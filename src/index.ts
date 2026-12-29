@@ -54,7 +54,10 @@ export function createVcr(options: VcrOptions): VcrSession {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
     const rawHeaders = normalizeHeaders(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-    const bodyText = typeof init?.body === 'string' ? init.body : '';
+    let bodyText = typeof init?.body === 'string' ? init.body : '';
+    for (const matcher of matchers) {
+      if (matcher.normalizeBody) bodyText = matcher.normalizeBody(bodyText);
+    }
     const req: RecordedRequest = { method, url, headers: redactHeaders(rawHeaders), bodyHash: hashBody(bodyText) };
     const key = buildKey(req, matchers);
 
@@ -107,5 +110,5 @@ export async function withCassette<T>(options: VcrOptions, fn: () => Promise<T>)
   }
 }
 
-export { bodyHashMatcher, createDefaultMatchers, hashBody, headerFilterMatcher, redactHeaders, urlMethodMatcher } from './matchers/registry.js';
+export { bodyHashMatcher, bodyJsonSortMatcher, createDefaultMatchers, hashBody, headerFilterMatcher, redactHeaders, urlMethodMatcher } from './matchers/registry.js';
 export type { CassetteEntry, CassetteFile, RecordedRequest, RecordedResponse, RequestMatcher } from './matchers/types.js';
