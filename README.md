@@ -29,6 +29,25 @@ await withCassette({ cassettePath: './fixtures/chat.json', mode: 'auto' }, async
 });
 ```
 
+### Match JSON independently of key order
+
+Use the same matchers for recording and replay. Replace the default body matcher
+with `bodyJsonSortMatcher` to ignore whitespace and object key order in JSON
+string bodies, even inside arrays. Array order still matters.
+
+```ts
+import { bodyJsonSortMatcher, headerFilterMatcher, urlMethodMatcher, withCassette } from 'fetch-vcr-zero';
+
+const matchers = [urlMethodMatcher, headerFilterMatcher, bodyJsonSortMatcher];
+await withCassette({ cassettePath: './fixtures/chat.json', matchers }, async () => {
+  await fetch('https://api.example.com/v1/chat', { method: 'POST', body: '{"prompt":"hi","stream":false}' });
+});
+```
+
+The matcher uses JavaScript JSON parsing. Invalid JSON, non-finite numbers and
+unsafe integers fall back to the original text. Only the hash input changes,
+not the outgoing request. Without this opt-in, matching remains byte-for-byte.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to add a custom request matcher in `src/matchers/`.
@@ -36,7 +55,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) to add a custom request matcher in `src/m
 ## 15 Good First Issues
 
 1. Add `query-ignore` matcher ignoring volatile query params like `timestamp`
-2. Add `body-json-sort` matcher canonicalizing JSON request bodies before hashing
+2. [Match JSON independently of key order](#match-json-independently-of-key-order) (implemented)
 3. Add `sse-stream` chunk timing replay option
 4. Add `binary-base64` response encoding for images/audio
 5. Add `gzip-cassette` compressed cassette storage mode

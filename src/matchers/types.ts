@@ -26,5 +26,6 @@ export interface CassetteFile {
 
 export interface RequestMatcher {
   readonly name: string;
+  normalizeBody?(body: string): string;
   keyPart(req: RecordedRequest): string;
 }
