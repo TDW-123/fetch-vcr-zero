@@ -1,7 +1,8 @@
+import { Buffer, isUtf8 } from 'node:buffer';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { createDefaultMatchers, hashBody, redactHeaders } from './matchers/registry.js';
-import type { CassetteEntry, CassetteFile, RecordedRequest, RequestMatcher } from './matchers/types.js';
+import type { CassetteEntry, CassetteFile, RecordedRequest, RecordedResponse, RequestMatcher } from './matchers/types.js';
 
 export type VcrMode = 'record' | 'replay' | 'auto';
 
@@ -29,6 +30,12 @@ function normalizeHeaders(headers?: HeadersInit): Record<string, string> {
 
 function buildKey(req: RecordedRequest, matchers: readonly RequestMatcher[]): string {
   return matchers.map((m) => m.keyPart(req)).join(' | ');
+}
+
+function encodeBody(bytes: Buffer, contentType: string | null): Pick<RecordedResponse, 'body' | 'bodyEncoding'> {
+  const binary = /^(?:image\/|audio\/|video\/|application\/octet-stream(?:\s*;|$))/i.test(contentType ?? '');
+  if (binary || !isUtf8(bytes)) return { body: bytes.toString('base64'), bodyEncoding: 'base64' };
+  return { body: bytes.toString('utf8') };
 }
 
 function readCassette(path: string): CassetteFile {
@@ -61,7 +68,10 @@ export function createVcr(options: VcrOptions): VcrSession {
     if (mode === 'replay' || mode === 'auto') {
       const hit = index.get(key);
       if (hit) {
-        return new Response(hit.response.body, {
+        const body = hit.response.bodyEncoding === 'base64'
+          ? Buffer.from(hit.response.body, 'base64')
+          : hit.response.body;
+        return new Response(body, {
           status: hit.response.status,
           statusText: hit.response.statusText,
           headers: hit.response.headers,
@@ -74,12 +84,12 @@ export function createVcr(options: VcrOptions): VcrSession {
 
     const res = await originalFetch(input, init);
     const cloned = res.clone();
-    const text = await cloned.text();
+    const body = encodeBody(Buffer.from(await cloned.arrayBuffer()), cloned.headers.get('content-type'));
     const resHeaders = redactHeaders(normalizeHeaders(cloned.headers));
     const entry: CassetteEntry = {
       key,
       request: req,
-      response: { status: cloned.status, statusText: cloned.statusText, headers: resHeaders, body: text },
+      response: { status: cloned.status, statusText: cloned.statusText, headers: resHeaders, ...body },
       recordedAt: new Date().toISOString(),
     };
     cassette.entries.push(entry);

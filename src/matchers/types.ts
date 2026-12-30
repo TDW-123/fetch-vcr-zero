@@ -10,6 +10,7 @@ export interface RecordedResponse {
   readonly statusText: string;
   readonly headers: Readonly<Record<string, string>>;
   readonly body: string;
+  readonly bodyEncoding?: 'base64';
 }
 
 export interface CassetteEntry {

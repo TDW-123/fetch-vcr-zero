@@ -29,6 +29,14 @@ await withCassette({ cassettePath: './fixtures/chat.json', mode: 'auto' }, async
 });
 ```
 
+## Binary responses
+
+Image, audio, video and `application/octet-stream` responses are stored with
+`bodyEncoding: "base64"`. Responses with invalid UTF-8 bytes use the same
+encoding even without a content type. Replay decodes marked bodies back to
+bytes. Text stays readable; existing entries without the marker are replayed
+as text.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to add a custom request matcher in `src/matchers/`.
@@ -38,7 +46,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) to add a custom request matcher in `src/m
 1. Add `query-ignore` matcher ignoring volatile query params like `timestamp`
 2. Add `body-json-sort` matcher canonicalizing JSON request bodies before hashing
 3. Add `sse-stream` chunk timing replay option
-4. Add `binary-base64` response encoding for images/audio
+4. ~~Add `binary-base64` response encoding for images/audio~~
 5. Add `gzip-cassette` compressed cassette storage mode
 6. Add `expire-days` stale cassette warning
 7. Add `passthrough` URL allowlist (e.g. `localhost`)

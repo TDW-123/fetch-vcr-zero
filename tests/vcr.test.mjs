@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, rmdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import test from 'node:test';
@@ -48,5 +49,43 @@ test('records once, redacts auth headers, replays offline deterministically, and
     assert.equal(hits, 1);
   } finally {
     rmSync(file, { force: true });
+  }
+});
+
+test('round-trips binary responses and keeps UTF-8 cassettes readable', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vcr-binary-'));
+  const file = join(dir, 'binary.json');
+  const cases = [
+    ['image/png', Buffer.from([0x89, 0x50, 0x00, 0xff])],
+    ['audio/wav', Buffer.from('RIFF')],
+    ['application/octet-stream', Buffer.alloc(0)],
+    [null, Buffer.from([0xc3, 0x28])],
+    ['text/plain', Buffer.from('SGVsbG8=')],
+  ];
+  let hits = 0;
+  const stubFetch = async () => {
+    const [type, bytes] = cases[hits++];
+    return new Response(bytes, { status: 201, headers: type ? { 'content-type': type } : {} });
+  };
+
+  try {
+    for (const mode of ['record', 'replay']) {
+      await withCassette({ cassettePath: file, mode, baseFetch: stubFetch }, async () => {
+        for (const [index, [type, bytes]] of cases.entries()) {
+          const res = await fetch(`https://example.test/${index}`);
+          assert.equal(res.status, 201);
+          assert.equal(res.headers.get('content-type'), type);
+          assert.deepEqual(Buffer.from(await res.arrayBuffer()), bytes);
+        }
+      });
+    }
+    assert.equal(hits, cases.length);
+    const { entries } = JSON.parse(readFileSync(file, 'utf8'));
+    for (const { response } of entries.slice(0, -1)) assert.equal(response.bodyEncoding, 'base64');
+    assert.equal(entries.at(-1).response.bodyEncoding, undefined);
+    assert.equal(entries.at(-1).response.body, 'SGVsbG8=');
+  } finally {
+    rmSync(file, { force: true });
+    rmdirSync(dir);
   }
 });
