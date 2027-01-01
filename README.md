@@ -8,7 +8,7 @@
 
 ## Why This Exists
 
-Calling live LLM APIs in CI is slow, flaky, and expensive. `fetch-vcr-zero` records HTTP calls once (automatically redacting auth headers) and replays them offline deterministically in microseconds.
+Calling live LLM APIs in CI is slow, flaky, and expensive. `fetch-vcr-zero` records HTTP calls once (automatically redacting auth headers and common JSON credentials) and replays them offline deterministically in microseconds.
 
 ## Benchmark
 
@@ -42,7 +42,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) to add a custom request matcher in `src/m
 5. Add `gzip-cassette` compressed cassette storage mode
 6. Add `expire-days` stale cassette warning
 7. Add `passthrough` URL allowlist (e.g. `localhost`)
-8. Add `body-secret-redactor` scrubbing tokens inside JSON payloads
+8. Scrub JSON credential fields (implemented)
 9. Add `record-missing` mode (replay hits, record only misses)
 10. Add `Vitest` / `Jest` setup helper docs
 11. Add `CLI prune` removing unused cassette entries
@@ -54,3 +54,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) to add a custom request matcher in `src/m
 ## License
 
 [MIT](LICENSE) © TDW-123
+
+### Cassette privacy
+
+String request bodies are matched by hash. Their plaintext is never saved, and changing credentials changes the match. Hashes do not protect weak secrets against guessing.
+
+New recordings replace common JSON credential fields such as password, access_token, refreshToken, api-key and client_secret with [REDACTED], including inside arrays. Replay returns the masked copy. Live responses stay unchanged. Malformed nonempty responses declared as JSON are masked in full.
+
+Review cassettes before sharing. URLs, free text, custom field names and existing recordings may still contain secrets.
