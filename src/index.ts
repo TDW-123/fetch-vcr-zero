@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { redactJsonBody } from './matchers/redactor.js';
 import { createDefaultMatchers, hashBody, redactHeaders } from './matchers/registry.js';
 import type { CassetteEntry, CassetteFile, RecordedRequest, RequestMatcher } from './matchers/types.js';
 
@@ -76,10 +77,12 @@ export function createVcr(options: VcrOptions): VcrSession {
     const cloned = res.clone();
     const text = await cloned.text();
     const resHeaders = redactHeaders(normalizeHeaders(cloned.headers));
+    const body = redactJsonBody(text, resHeaders['content-type']);
+    if (body !== text) delete resHeaders['content-length'];
     const entry: CassetteEntry = {
       key,
       request: req,
-      response: { status: cloned.status, statusText: cloned.statusText, headers: resHeaders, body: text },
+      response: { status: cloned.status, statusText: cloned.statusText, headers: resHeaders, body },
       recordedAt: new Date().toISOString(),
     };
     cassette.entries.push(entry);
